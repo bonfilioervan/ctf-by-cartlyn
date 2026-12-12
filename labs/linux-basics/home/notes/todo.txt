@@ -1,0 +1,3 @@
+- beli kopi
+- pindahkan file rahasia ke tempat sampah... tapi jangan sampai kelihatan
+- jangan lupa: dotfile tidak muncul di `ls` biasa

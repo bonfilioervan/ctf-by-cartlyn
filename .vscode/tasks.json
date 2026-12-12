@@ -1,0 +1,59 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "1. Database: start MySQL (docker)",
+      "type": "shell",
+      "command": "docker compose up -d mysql",
+      "problemMatcher": []
+    },
+    {
+      "label": "2. Install dependencies",
+      "type": "shell",
+      "command": "pnpm install",
+      "problemMatcher": []
+    },
+    {
+      "label": "3. Database: migrate + seed",
+      "type": "shell",
+      "command": "pnpm db:deploy && pnpm db:seed",
+      "problemMatcher": []
+    },
+    {
+      "label": "4. Build image Docker lab",
+      "type": "shell",
+      "command": "pnpm labs:build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Dev: API + Web",
+      "type": "shell",
+      "command": "pnpm dev",
+      "isBackground": true,
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "Test: unit (API + Web)",
+      "type": "shell",
+      "command": "pnpm test",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Test: e2e API (butuh MySQL)",
+      "type": "shell",
+      "command": "pnpm test:e2e",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Prisma Studio",
+      "type": "shell",
+      "command": "pnpm exec prisma studio",
+      "options": { "cwd": "${workspaceFolder}/apps/api" },
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ]
+}

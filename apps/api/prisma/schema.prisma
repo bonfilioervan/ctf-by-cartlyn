@@ -1,0 +1,590 @@
+// CTF by Cartlyn — skema database (MySQL 8)
+generator client {
+  provider        = "prisma-client-js"
+  // Rust-free client: query compiler (WASM) + driver adapter MariaDB (kompatibel MySQL 8)
+  previewFeatures = ["driverAdapters", "queryCompiler"]
+  engineType      = "client"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  CREATOR
+  MODERATOR
+  ADMIN
+}
+
+enum Category {
+  WEB
+  CRYPTO
+  FORENSICS
+  PWN
+  REVERSE
+  OSINT
+  LINUX
+  MISC
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+  INSANE
+}
+
+enum ChallengeStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+enum LabStatus {
+  STARTING
+  RUNNING
+  STOPPED
+  EXPIRED
+  ERROR
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+enum ReportTarget {
+  POST
+  COMMENT
+  USER
+  CHALLENGE
+}
+
+enum PostTag {
+  DISCUSSION
+  QUESTION
+  WRITEUP
+  ANNOUNCEMENT
+}
+
+/// Pemisahan sumber XP (diminta: Learning XP & Competition XP terpisah).
+enum XpCategory {
+  PRACTICE
+  LEARNING
+  COMPETITION
+}
+
+enum NotificationType {
+  ACHIEVEMENT
+  CERTIFICATE
+  WARNING
+  CHALLENGE_APPROVED
+  CHALLENGE_REJECTED
+  REPORT_RESOLVED
+  RANK_UP
+  SYSTEM
+}
+
+enum CertificateType {
+  LEARNING_PATH
+}
+
+model User {
+  id          String    @id @default(cuid())
+  email       String    @unique
+  googleId    String?   @unique
+  passwordHash String?  @db.VarChar(255)
+  username    String    @unique
+  displayName String
+  avatarUrl   String?   @db.VarChar(512)
+  bio         String?   @db.VarChar(500)
+  role        Role      @default(USER)
+  // XP per sumber — dipisah sesuai spesifikasi. totalXp = practiceXp + learningXp + competitionXp (denormalisasi untuk rank & leaderboard).
+  xp             Int    @default(0) // Practice XP
+  learningXp     Int    @default(0)
+  competitionXp  Int    @default(0)
+  totalXp        Int    @default(0)
+  isBanned    Boolean   @default(false)
+  banReason   String?   @db.VarChar(255)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  lastLoginAt DateTime?
+
+  sessions         Session[]
+  authoredChalls   Challenge[]               @relation("ChallengeAuthor")
+  reviewedChalls   Challenge[]               @relation("ChallengeReviewer")
+  submissions      Submission[]
+  solves           Solve[]
+  xpEvents         XpEvent[]
+  hintUnlocks      HintUnlock[]
+  lessonProgress   LessonProgress[]
+  labInstances     LabInstance[]
+  participations   CompetitionParticipant[]
+  posts            Post[]
+  comments         Comment[]
+  votes            PostVote[]
+  reportsFiled     Report[]                  @relation("ReportReporter")
+  reportsHandled   Report[]                  @relation("ReportHandler")
+  auditLogs        AuditLog[]
+  competitionsMade Competition[]
+  notifications    Notification[]
+  warnings         Warning[]                 @relation("WarningUser")
+  warningsIssued   Warning[]                 @relation("WarningIssuer")
+  achievements     UserAchievement[]
+  certificates     Certificate[]
+  feedbacks        Feedback[]
+
+  @@index([totalXp])
+  @@index([competitionXp])
+  @@index([learningXp])
+}
+
+model Session {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique @db.VarChar(128)
+  familyId   String
+  userAgent  String?   @db.VarChar(255)
+  ip         String?   @db.VarChar(64)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model LabImage {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  image       String   @db.VarChar(255)
+  description String   @db.Text
+  shell       String   @default("/bin/sh")
+  memoryMb    Int      @default(256)
+  cpuMillis   Int      @default(500)
+  pidsLimit   Int      @default(128)
+  ttlMinutes  Int      @default(60)
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  challenges Challenge[]
+  lessons    Lesson[]
+  instances  LabInstance[]
+}
+
+model Challenge {
+  id                  String          @id @default(cuid())
+  slug                String          @unique
+  title               String
+  description         String          @db.Text
+  category            Category
+  difficulty          Difficulty
+  points              Int             @default(100)
+  flagHash            String          @db.VarChar(128)
+  dynamicFlag         Boolean         @default(false)
+  flagFormat          String          @default("cartlyn{...}")
+  attachmentUrl       String?         @db.VarChar(512)
+  status              ChallengeStatus @default(DRAFT)
+  availableInPractice Boolean         @default(true)
+  reviewNote          String?         @db.VarChar(1000)
+  authorId            String
+  reviewerId          String?
+  labImageId          String?
+  publishedAt         DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  author     User                   @relation("ChallengeAuthor", fields: [authorId], references: [id])
+  reviewer   User?                  @relation("ChallengeReviewer", fields: [reviewerId], references: [id])
+  labImage   LabImage?              @relation(fields: [labImageId], references: [id])
+  hints      Hint[]
+  solves     Solve[]
+  submissions Submission[]
+  competitions CompetitionChallenge[]
+  lessons    Lesson[]
+  posts      Post[]
+  labInstances LabInstance[]
+  feedbacks  Feedback[]
+
+  @@index([status, category])
+}
+
+model Hint {
+  id          String @id @default(cuid())
+  challengeId String
+  content     String @db.Text
+  order       Int    @default(0)
+
+  challenge Challenge    @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  unlocks   HintUnlock[]
+}
+
+/// Hint gratis — HintUnlock hanya mencatat bahwa user membukanya (untuk statistik), tanpa biaya XP/poin.
+model HintUnlock {
+  id        String   @id @default(cuid())
+  userId    String
+  hintId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hint Hint @relation(fields: [hintId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, hintId])
+}
+
+model Submission {
+  id            String   @id @default(cuid())
+  userId        String
+  challengeId   String
+  competitionId String?
+  correct       Boolean
+  ip            String?  @db.VarChar(64)
+  createdAt     DateTime @default(now())
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge   Challenge    @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  competition Competition? @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, challengeId, createdAt])
+}
+
+/// context = "practice" atau id kompetisi — dipakai agar unique constraint tidak bocor lewat NULL
+model Solve {
+  id            String   @id @default(cuid())
+  userId        String
+  challengeId   String
+  context       String   @db.VarChar(40)
+  competitionId String?
+  pointsAwarded Int
+  xpAwarded     Int
+  firstBlood    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge   Challenge    @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  competition Competition? @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, challengeId, context])
+  @@index([context, challengeId])
+  @@index([userId, createdAt])
+}
+
+model XpEvent {
+  id        String     @id @default(cuid())
+  userId    String
+  amount    Int
+  category  XpCategory @default(PRACTICE)
+  reason    String     @db.VarChar(64)
+  refId     String?
+  createdAt DateTime   @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([userId])
+}
+
+model LearningPath {
+  id          String     @id @default(cuid())
+  slug        String     @unique
+  title       String
+  description String     @db.Text
+  level       Difficulty @default(EASY)
+  order       Int        @default(0)
+  published   Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+
+  lessons      Lesson[]
+  certificates Certificate[]
+}
+
+model Lesson {
+  id          String  @id @default(cuid())
+  pathId      String
+  slug        String
+  title       String
+  content     String  @db.LongText
+  order       Int     @default(0)
+  xpReward    Int     @default(20)
+  challengeId String?
+  labImageId  String?
+
+  path      LearningPath     @relation(fields: [pathId], references: [id], onDelete: Cascade)
+  challenge Challenge?       @relation(fields: [challengeId], references: [id])
+  labImage  LabImage?        @relation(fields: [labImageId], references: [id])
+  questions QuizQuestion[]
+  progress  LessonProgress[]
+
+  @@unique([pathId, slug])
+}
+
+model QuizQuestion {
+  id          String @id @default(cuid())
+  lessonId    String
+  question    String @db.Text
+  options     Json
+  answerIndex Int
+  explanation String? @db.Text
+  order       Int    @default(0)
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+}
+
+model LessonProgress {
+  id          String   @id @default(cuid())
+  userId      String
+  lessonId    String
+  completedAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+}
+
+/// Kompetisi selalu terbuka — tanpa jadwal/season (diminta: bisa dimainkan kapan saja).
+model Competition {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  description String   @db.Text
+  isPublic    Boolean  @default(true)
+  createdById String
+  createdAt   DateTime @default(now())
+
+  createdBy    User                     @relation(fields: [createdById], references: [id])
+  challenges   CompetitionChallenge[]
+  participants CompetitionParticipant[]
+  solves       Solve[]
+  submissions  Submission[]
+}
+
+model CompetitionChallenge {
+  id            String @id @default(cuid())
+  competitionId String
+  challengeId   String
+  initialPoints Int    @default(500)
+  minPoints     Int    @default(100)
+  decay         Int    @default(20)
+
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  challenge   Challenge   @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@unique([competitionId, challengeId])
+}
+
+model CompetitionParticipant {
+  id            String   @id @default(cuid())
+  competitionId String
+  userId        String
+  joinedAt      DateTime @default(now())
+
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([competitionId, userId])
+}
+
+model LabInstance {
+  id          String    @id @default(cuid())
+  userId      String
+  labImageId  String
+  challengeId String?
+  containerId String?   @db.VarChar(80)
+  status      LabStatus @default(STARTING)
+  flagHash    String?   @db.VarChar(128)
+  error       String?   @db.VarChar(500)
+  expiresAt   DateTime
+  stoppedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  labImage  LabImage   @relation(fields: [labImageId], references: [id])
+  challenge Challenge? @relation(fields: [challengeId], references: [id])
+
+  @@index([userId, status])
+  @@index([status, expiresAt])
+}
+
+model Post {
+  id          String   @id @default(cuid())
+  authorId    String
+  title       String   @db.VarChar(160)
+  body        String   @db.Text
+  tag         PostTag  @default(DISCUSSION)
+  challengeId String?
+  pinned      Boolean  @default(false)
+  locked      Boolean  @default(false)
+  hidden      Boolean  @default(false)
+  score       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  challenge Challenge? @relation(fields: [challengeId], references: [id])
+  comments  Comment[]
+  votes     PostVote[]
+
+  @@index([hidden, pinned, createdAt])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  authorId  String
+  body      String   @db.Text
+  hidden    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+}
+
+model PostVote {
+  id     String @id @default(cuid())
+  postId String
+  userId String
+  value  Int
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+}
+
+model Report {
+  id          String       @id @default(cuid())
+  reporterId  String
+  targetType  ReportTarget
+  targetId    String
+  reason      String       @db.VarChar(500)
+  status      ReportStatus @default(OPEN)
+  handledById String?
+  resolution  String?      @db.VarChar(500)
+  createdAt   DateTime     @default(now())
+  handledAt   DateTime?
+
+  reporter  User  @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  handledBy User? @relation("ReportHandler", fields: [handledById], references: [id])
+
+  @@index([status])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String   @db.VarChar(64)
+  targetType String?  @db.VarChar(32)
+  targetId   String?
+  meta       Json?
+  ip         String?  @db.VarChar(64)
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([action, createdAt])
+}
+
+// ===================== Fitur baru =====================
+
+/// Notifikasi in-app (achievement, sertifikat, peringatan, hasil review, dll).
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String           @db.VarChar(160)
+  body      String           @db.VarChar(500)
+  link      String?          @db.VarChar(255)
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read, createdAt])
+}
+
+/// Peringatan otomatis/manual — menggantikan ban otomatis (diminta: hanya automatic warning, tanpa automatic ban).
+model Warning {
+  id          String   @id @default(cuid())
+  userId      String
+  reason      String   @db.VarChar(500)
+  source      String   @db.VarChar(40) // mis. "flag_sharing", "spam_submit", "manual"
+  automatic   Boolean  @default(true)
+  issuedById  String?
+  createdAt   DateTime @default(now())
+
+  user     User  @relation("WarningUser", fields: [userId], references: [id], onDelete: Cascade)
+  issuedBy User? @relation("WarningIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+}
+
+/// Katalog achievement (badge). Logika pemberian ada di AchievementsService (berbasis `code`).
+model Achievement {
+  id          String  @id @default(cuid())
+  code        String  @unique @db.VarChar(40)
+  name        String  @db.VarChar(80)
+  description String  @db.VarChar(255)
+  icon        String  @db.VarChar(40) // nama ikon/emoji
+  metric      String  @db.VarChar(40) // solves | first_blood | lessons | path | competition_solves | rank | writeup
+  threshold   Int     @default(1)
+  order       Int     @default(0)
+
+  users UserAchievement[]
+}
+
+model UserAchievement {
+  id            String   @id @default(cuid())
+  userId        String
+  achievementId String
+  createdAt     DateTime @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+}
+
+/// Sertifikat penyelesaian (saat ini: menuntaskan seluruh lesson dalam satu learning path).
+model Certificate {
+  id        String          @id @default(cuid())
+  userId    String
+  type      CertificateType @default(LEARNING_PATH)
+  pathId    String?
+  title     String          @db.VarChar(160)
+  serial    String          @unique @db.VarChar(40)
+  issuedAt  DateTime        @default(now())
+
+  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  path LearningPath? @relation(fields: [pathId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, pathId])
+  @@index([userId])
+}
+
+/// Feedback pengguna untuk sebuah challenge (rating 1–5 + pesan opsional), atau feedback umum (challengeId null).
+model Feedback {
+  id          String   @id @default(cuid())
+  userId      String
+  challengeId String?
+  rating      Int // 1..5
+  message     String?  @db.VarChar(1000)
+  createdAt   DateTime @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge Challenge? @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, challengeId])
+  @@index([challengeId])
+  @@index([createdAt])
+}

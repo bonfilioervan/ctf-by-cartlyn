@@ -1,0 +1,130 @@
+# CTF by Cartlyn — Docker Compose
+#
+# Mode 1 (development di VS Code): hanya database
+#   docker compose up -d mysql
+#
+# Mode 2 (full stack di container):
+#   docker compose --profile labs build      # build image lab (sekali)
+#   docker compose --profile full up -d --build
+#
+name: cartlyn-ctf
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-cartlyn_root_change_me}
+      MYSQL_DATABASE: cartlyn
+      MYSQL_USER: cartlyn
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-cartlyn_pass}
+      TZ: UTC
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    ports:
+      - "127.0.0.1:3307:3306" # hanya localhost, tidak terekspos ke jaringan
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-ucartlyn", "-p${MYSQL_PASSWORD:-cartlyn_pass}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [backend]
+
+  # Proxy socket Docker: API TIDAK mendapat akses penuh ke /var/run/docker.sock.
+  # Hanya endpoint yang dibutuhkan (containers, exec, images, networks) yang diizinkan.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    profiles: [full]
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      EXEC: 1
+      IMAGES: 1
+      NETWORKS: 1
+      POST: 1
+      INFO: 0
+      VOLUMES: 0
+      SERVICES: 0
+      SWARM: 0
+      SECRETS: 0
+      BUILD: 0
+      COMMIT: 0
+      AUTH: 0
+      PLUGINS: 0
+      SYSTEM: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [dockerapi]
+
+  api:
+    profiles: [full]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql: { condition: service_healthy }
+      docker-proxy: { condition: service_started }
+    env_file: [apps/api/.env]
+    environment:
+      NODE_ENV: ${API_NODE_ENV:-development}
+      DATABASE_URL: mysql://cartlyn:${MYSQL_PASSWORD:-cartlyn_pass}@mysql:3306/cartlyn
+      DOCKER_HOST: tcp://docker-proxy:2375
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      GOOGLE_CALLBACK_URL: ${WEB_ORIGIN:-http://localhost:3000}/api/auth/google/callback
+      SEED_ON_START: ${SEED_ON_START:-true}
+    ports:
+      - "127.0.0.1:4000:4000" # websocket terminal diakses browser langsung
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend, dockerapi]
+
+  web:
+    profiles: [full]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:4000
+        NEXT_PUBLIC_WS_URL: ${PUBLIC_API_URL:-http://localhost:4000}
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:3000:3000"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+
+  # ===== Image lab (hanya build, tidak dijalankan sebagai service) =====
+  lab-linux-basics:
+    profiles: [labs]
+    image: cartlyn/lab-linux-basics:1.0
+    build: ./labs/linux-basics
+    entrypoint: ["true"]
+    network_mode: none
+  lab-web-recon:
+    profiles: [labs]
+    image: cartlyn/lab-web-recon:1.0
+    build: ./labs/web-recon
+    entrypoint: ["true"]
+    network_mode: none
+  lab-log-forensics:
+    profiles: [labs]
+    image: cartlyn/lab-log-forensics:1.0
+    build: ./labs/log-forensics
+    entrypoint: ["true"]
+    network_mode: none
+
+volumes:
+  mysql_data:
+
+networks:
+  backend:
+  dockerapi:
+    internal: true

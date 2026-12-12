@@ -1,0 +1,168 @@
+@import '@fontsource/orbitron/500.css';
+@import '@fontsource/orbitron/700.css';
+@import '@fontsource/orbitron/900.css';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/600.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: #050506;
+  color: #ececef;
+}
+
+body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(255, 31, 61, 0.14), transparent 60%),
+    linear-gradient(rgba(255, 31, 61, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 31, 61, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 42px 42px, 42px 42px;
+  background-attachment: fixed;
+  min-height: 100vh;
+}
+
+/* garis scanline halus di seluruh layar */
+body::after {
+  content: '';
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0.18) 3px);
+  z-index: 60;
+  mix-blend-mode: multiply;
+}
+
+::selection {
+  background: #ff1f3d;
+  color: #050506;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #0b0b0e;
+}
+::-webkit-scrollbar-thumb {
+  background: #3a1219;
+  border: 2px solid #0b0b0e;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #7d0a1b;
+}
+
+@layer components {
+  .panel {
+    @apply relative border border-cy-line bg-cy-panel/90 backdrop-blur-sm;
+    clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  }
+  .panel-hover {
+    @apply transition duration-200 hover:border-cy-red/70 hover:shadow-neon;
+  }
+  .corner-tag::before {
+    content: '';
+    @apply absolute right-0 top-0 h-[20px] w-[20px] border-r-2 border-t-2 border-cy-red/80;
+  }
+  .h-display {
+    @apply font-display font-bold uppercase tracking-[0.12em];
+  }
+  .label {
+    @apply font-mono text-[11px] uppercase tracking-[0.2em] text-cy-muted;
+  }
+  .input {
+    @apply w-full border border-cy-line2 bg-black/60 px-3 py-2 font-mono text-sm text-cy-text placeholder:text-cy-dim outline-none transition focus:border-cy-red focus:shadow-neon;
+  }
+  .glow-text {
+    text-shadow: 0 0 10px rgba(255, 31, 61, 0.65), 0 0 28px rgba(255, 31, 61, 0.35);
+  }
+  .glitch {
+    position: relative;
+  }
+  .glitch::before,
+  .glitch::after {
+    content: attr(data-text);
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+  .glitch::before {
+    color: #ff1f3d;
+    transform: translate(2px, 0);
+    clip-path: inset(0 0 55% 0);
+    opacity: 0.7;
+  }
+  .glitch::after {
+    color: #7d0a1b;
+    transform: translate(-3px, 1px);
+    clip-path: inset(62% 0 0 0);
+    opacity: 0.8;
+  }
+}
+
+/* Konten markdown (lesson, challenge, post) */
+.prose-cy {
+  @apply text-[15px] leading-7 text-cy-text/90;
+}
+.prose-cy h1 {
+  @apply mb-4 mt-2 font-display text-2xl font-bold uppercase tracking-wider text-white;
+}
+.prose-cy h2 {
+  @apply mb-3 mt-8 border-l-2 border-cy-red pl-3 font-display text-lg font-bold uppercase tracking-wider text-white;
+}
+.prose-cy h3 {
+  @apply mb-2 mt-6 font-semibold text-white;
+}
+.prose-cy p {
+  @apply my-3;
+}
+.prose-cy a {
+  @apply text-cy-red underline decoration-cy-red/40 underline-offset-4 hover:decoration-cy-red;
+}
+.prose-cy ul {
+  @apply my-3 list-disc pl-6 marker:text-cy-red;
+}
+.prose-cy ol {
+  @apply my-3 list-decimal pl-6 marker:text-cy-red;
+}
+.prose-cy code {
+  @apply rounded-sm border border-cy-line2 bg-black/70 px-1.5 py-0.5 font-mono text-[13px] text-[#ff8a9b];
+}
+.prose-cy pre {
+  @apply my-4 overflow-x-auto border border-cy-line2 border-l-2 border-l-cy-red bg-black/80 p-4 font-mono text-[13px] leading-6;
+}
+.prose-cy pre code {
+  @apply border-0 bg-transparent p-0 text-cy-text;
+}
+.prose-cy blockquote {
+  @apply my-4 border-l-2 border-cy-red bg-cy-red/5 px-4 py-2 text-cy-text/80;
+}
+.prose-cy table {
+  @apply my-4 w-full border-collapse text-sm;
+}
+.prose-cy th {
+  @apply border border-cy-line2 bg-cy-panel2 px-3 py-2 text-left font-mono text-xs uppercase tracking-wider text-cy-muted;
+}
+.prose-cy td {
+  @apply border border-cy-line px-3 py-2;
+}
+.prose-cy strong {
+  @apply text-white;
+}
+.prose-cy hr {
+  @apply my-6 border-cy-line;
+}
+
+.xterm {
+  padding: 10px;
+}
