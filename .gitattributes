@@ -1,0 +1,3 @@
+# Script shell di image lab harus LF agar bisa dieksekusi di Linux (penting bagi pengguna Windows)
+*.sh text eol=lf
+labs/** text eol=lf
